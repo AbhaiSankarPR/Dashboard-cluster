@@ -120,7 +120,10 @@ export function useWebBluetooth({ onNavigationData, fuelPercent, batteryVoltage,
 
     try {
       const device = await navigator.bluetooth.requestDevice({
-        acceptAllDevices: true,
+        filters: [
+          { services: [CLUSTER_SERVICE_UUID] },
+          { namePrefix: 'Visteon' },
+        ],
         optionalServices: [CLUSTER_SERVICE_UUID],
       });
 
