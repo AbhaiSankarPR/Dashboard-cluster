@@ -15,6 +15,7 @@ export default function App() {
     onNavigationData: updateNavigation,
     fuelPercent: data.telemetry.fuelPercent,
     batteryVoltage: data.telemetry.batteryVoltage,
+    speedKmh: data.telemetry.speedKmh,
   });
 
   const bleConnected = webBle.bleConnected || data.system?.bleConnected;

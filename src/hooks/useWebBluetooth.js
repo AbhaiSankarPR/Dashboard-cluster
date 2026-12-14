@@ -5,7 +5,7 @@ export const CLUSTER_SERVICE_UUID = '12345678-1234-5678-1234-56789abcdef0';
 export const NAVIGATION_CHAR_UUID = '12345678-1234-5678-1234-56789abcdef1'; // Phone -> Cluster (Notify/Read)
 export const TELEMETRY_CHAR_UUID = '12345678-1234-5678-1234-56789abcdef2';  // Cluster -> Phone (Write)
 
-export function useWebBluetooth({ onNavigationData, fuelPercent, batteryVoltage }) {
+export function useWebBluetooth({ onNavigationData, fuelPercent, batteryVoltage, speedKmh = 0 }) {
   const [bleConnected, setBleConnected] = useState(false);
   const [deviceName, setDeviceName] = useState('');
   const [bleError, setBleError] = useState(null);
@@ -17,6 +17,7 @@ export function useWebBluetooth({ onNavigationData, fuelPercent, batteryVoltage 
   const onNavRef = useRef(onNavigationData);
   const fuelRef = useRef(fuelPercent);
   const batteryRef = useRef(batteryVoltage);
+  const speedRef = useRef(speedKmh);
   const isWritingRef = useRef(false);
   const pendingTelemetryRef = useRef(null);
 
@@ -27,7 +28,8 @@ export function useWebBluetooth({ onNavigationData, fuelPercent, batteryVoltage 
   useEffect(() => {
     fuelRef.current = fuelPercent;
     batteryRef.current = batteryVoltage;
-  }, [fuelPercent, batteryVoltage]);
+    speedRef.current = speedKmh;
+  }, [fuelPercent, batteryVoltage, speedKmh]);
 
   const handleNavNotification = useCallback((event) => {
     try {
@@ -52,13 +54,13 @@ export function useWebBluetooth({ onNavigationData, fuelPercent, batteryVoltage 
     }
   }, []);
 
-  // Send battery and fuel telemetry to the connected phone with a write queue
-  const sendTelemetryToPhone = useCallback(async (fuel, battery) => {
+  // Send battery, fuel, and speed telemetry to the connected phone with a write queue
+  const sendTelemetryToPhone = useCallback(async (fuel, battery, speed = speedRef.current) => {
     const char = telemetryCharRef.current;
     if (!char || !deviceRef.current?.gatt?.connected) return;
 
     if (isWritingRef.current) {
-      pendingTelemetryRef.current = { fuel, battery };
+      pendingTelemetryRef.current = { fuel, battery, speed };
       return;
     }
 
@@ -67,6 +69,7 @@ export function useWebBluetooth({ onNavigationData, fuelPercent, batteryVoltage 
       const payload = JSON.stringify({
         fuelPercent: fuel,
         batteryVoltage: battery,
+        speedKmh: speed,
       });
       const encoder = new TextEncoder();
       const data = encoder.encode(payload);
@@ -83,7 +86,7 @@ export function useWebBluetooth({ onNavigationData, fuelPercent, batteryVoltage 
       if (pendingTelemetryRef.current) {
         const next = pendingTelemetryRef.current;
         pendingTelemetryRef.current = null;
-        sendTelemetryToPhone(next.fuel, next.battery);
+        sendTelemetryToPhone(next.fuel, next.battery, next.speed);
       }
     }
   }, []);
@@ -161,7 +164,7 @@ export function useWebBluetooth({ onNavigationData, fuelPercent, batteryVoltage 
         try {
           const telChar = await service.getCharacteristic(TELEMETRY_CHAR_UUID);
           telemetryCharRef.current = telChar;
-          await sendTelemetryToPhone(fuelRef.current, batteryRef.current);
+          await sendTelemetryToPhone(fuelRef.current, batteryRef.current, speedRef.current);
         } catch (telErr) {
           console.warn('Telemetry characteristic unavailable:', telErr);
         }
@@ -180,9 +183,9 @@ export function useWebBluetooth({ onNavigationData, fuelPercent, batteryVoltage 
 
   useEffect(() => {
     if (bleConnected) {
-      sendTelemetryToPhone(fuelPercent, batteryVoltage);
+      sendTelemetryToPhone(fuelPercent, batteryVoltage, speedKmh);
     }
-  }, [bleConnected, fuelPercent, batteryVoltage, sendTelemetryToPhone]);
+  }, [bleConnected, fuelPercent, batteryVoltage, speedKmh, sendTelemetryToPhone]);
 
   useEffect(() => {
     return () => {
