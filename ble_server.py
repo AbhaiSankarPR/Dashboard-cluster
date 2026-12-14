@@ -1,9 +1,17 @@
 import asyncio
 import json
 import logging
+import os
 from typing import Any
 
 from websockets.asyncio.server import serve
+
+try:
+    import serial
+    SERIAL_AVAILABLE = True
+except ImportError:
+    serial = None
+    SERIAL_AVAILABLE = False
 
 try:
     from bless import (
@@ -126,6 +134,55 @@ def write_request(characteristic: BlessGATTCharacteristic, value: Any, **kwargs)
             logger.error(f"Failed to parse navigation payload: {exc}")
 
 
+async def esp32_serial_reader():
+    """Read fuel and battery JSON lines from ESP32 over USB Serial if connected."""
+    if not SERIAL_AVAILABLE:
+        logger.info("pyserial not installed; skipping ESP32 USB Serial reader.")
+        return
+
+    candidate_ports = [
+        os.environ.get("SERIAL_PORT"),
+        "/dev/ttyUSB0",
+        "/dev/ttyACM0",
+    ]
+    ports = [p for p in candidate_ports if p]
+
+    ser = None
+    for port in ports:
+        try:
+            ser = serial.Serial(port, 115200, timeout=0.1)
+            logger.info(f"Connected to ESP32 on {port}")
+            break
+        except Exception:
+            continue
+
+    if ser is None:
+        logger.info("No ESP32 USB Serial device found; using default/WebSocket telemetry.")
+        return
+
+    try:
+        while True:
+            raw = await asyncio.to_thread(ser.readline)
+            line = raw.decode("utf-8", errors="ignore").strip()
+            if line.startswith("{") and line.endswith("}"):
+                try:
+                    data = json.loads(line)
+                    if "fuel" in data:
+                        latest_telemetry["fuelPercent"] = round(float(data["fuel"]), 1)
+                    if "battery" in data:
+                        latest_telemetry["batteryVoltage"] = round(float(data["battery"]), 2)
+                    if "speed" in data:
+                        latest_telemetry["speedKmh"] = round(float(data["speed"]))
+                    await broadcast_to_browsers()
+                except Exception as exc:
+                    logger.warning(f"Invalid ESP32 JSON '{line}': {exc}")
+            await asyncio.sleep(0.05)
+    except asyncio.CancelledError:
+        pass
+    finally:
+        ser.close()
+
+
 async def run_ble_server():
     global MAIN_LOOP
     MAIN_LOOP = asyncio.get_running_loop()
@@ -170,6 +227,7 @@ async def run_ble_server():
 
     async with serve(ws_handler, "localhost", 8765):
         logger.info("WebSocket bridge running on ws://localhost:8765")
+        serial_task = asyncio.create_task(esp32_serial_reader())
         try:
             while True:
                 if server is not None:
@@ -190,6 +248,7 @@ async def run_ble_server():
         except asyncio.CancelledError:
             pass
         finally:
+            serial_task.cancel()
             if server is not None:
                 await server.stop()
                 logger.info("BLE GATT Server stopped.")
