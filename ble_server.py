@@ -56,6 +56,7 @@ latest_telemetry = {
 }
 
 ble_connected = False
+connected_device_name = "Flutter App"
 
 
 def build_cluster_payload():
@@ -64,7 +65,7 @@ def build_cluster_payload():
         "telemetry": latest_telemetry,
         "system": {
             "bleConnected": ble_connected,
-            "deviceName": "Flutter App" if ble_connected else "Disconnected",
+            "deviceName": connected_device_name if ble_connected else "Disconnected",
         },
     }
 
@@ -110,7 +111,7 @@ def read_request(characteristic: BlessGATTCharacteristic, **kwargs) -> bytearray
 
 
 def write_request(characteristic: BlessGATTCharacteristic, value: Any, **kwargs):
-    global latest_navigation, ble_connected
+    global latest_navigation, ble_connected, connected_device_name
     uuid = characteristic.uuid.lower()
     if uuid == NAVIGATION_CHAR_UUID.lower():
         raw_text = bytes(value).decode("utf-8", errors="replace").strip()
@@ -119,6 +120,8 @@ def write_request(characteristic: BlessGATTCharacteristic, value: Any, **kwargs)
         try:
             if raw_text.startswith("{"):
                 parsed = json.loads(raw_text)
+                if isinstance(parsed.get("deviceName"), str) and parsed["deviceName"].strip():
+                    connected_device_name = parsed["deviceName"].strip()
                 latest_navigation.update(parsed)
             else:
                 latest_navigation = {

@@ -8,19 +8,38 @@ const DEFAULT_TELEMETRY = {
     roadName: 'Technopark Road',
   },
   telemetry: {
-    speedKmh: 48,
-    fuelPercent: 80,
-    batteryVoltage: 12.6,
+    speedKmh: 68,
+    fuelPercent: 40,
+    batteryVoltage: 13.6,
   },
   system: {
-    bleConnected: false ,
+    bleConnected: false,
     deviceName: 'Connected',
   },
 };
 
 export function useClusterTelemetry(wsUrl = 'ws://localhost:8765') {
   const [data, setData] = useState(DEFAULT_TELEMETRY);
+  const [odometerKm, setOdometerKm] = useState(0);
   const wsRef = useRef(null);
+  const speedRef = useRef(DEFAULT_TELEMETRY.telemetry.speedKmh);
+
+  useEffect(() => {
+    speedRef.current = Number(data.telemetry?.speedKmh) || 0;
+  }, [data.telemetry?.speedKmh]);
+
+  useEffect(() => {
+    let lastTime = Date.now();
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const dtHours = (now - lastTime) / 3600000;
+      lastTime = now;
+      if (speedRef.current > 0) {
+        setOdometerKm((prev) => prev + speedRef.current * dtHours);
+      }
+    }, 500);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let reconnectTimer;
@@ -71,5 +90,5 @@ export function useClusterTelemetry(wsUrl = 'ws://localhost:8765') {
     }));
   }, []);
 
-  return { data, updateNavigation };
+  return { data, odometerKm, updateNavigation };
 }

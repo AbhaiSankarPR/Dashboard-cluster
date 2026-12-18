@@ -10,7 +10,7 @@ import TelemetryCards from './components/TelemetryCards';
 const VALID_DIRECTIONS = new Set(['LEFT', 'RIGHT', 'STRAIGHT', 'UTURN', 'ARRIVED']);
 
 export default function App() {
-  const { data, updateNavigation } = useClusterTelemetry('ws://localhost:8765');
+  const { data, odometerKm, updateNavigation } = useClusterTelemetry('ws://localhost:8765');
   const webBle = useWebBluetooth({
     onNavigationData: updateNavigation,
     fuelPercent: data.telemetry.fuelPercent,
@@ -69,7 +69,7 @@ export default function App() {
                   bleConnected={bleConnected}
                 />
               </div>
-              <SpeedCard speedKmh={data.telemetry.speedKmh} />
+              <SpeedCard speedKmh={data.telemetry.speedKmh} odometerKm={odometerKm} />
             </div>
 
             <div className="col-span-3 h-full min-h-0">
@@ -83,7 +83,7 @@ export default function App() {
           /* Navigation Hidden: Speed and Fuel expand to fill the screen */
           <main className="relative z-10 flex-1 pt-3.5 grid grid-cols-12 gap-3.5 min-h-0">
             <div className="col-span-8 h-full min-h-0">
-              <SpeedCard speedKmh={data.telemetry.speedKmh} expanded />
+              <SpeedCard speedKmh={data.telemetry.speedKmh} odometerKm={odometerKm} expanded />
             </div>
 
             <div className="col-span-4 h-full min-h-0">
