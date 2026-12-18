@@ -18,9 +18,19 @@ const DEFAULT_TELEMETRY = {
   },
 };
 
+const ODOMETER_STORAGE_KEY = 'visteon_odometer_km';
+
 export function useClusterTelemetry(wsUrl = 'ws://localhost:8765') {
   const [data, setData] = useState(DEFAULT_TELEMETRY);
-  const [odometerKm, setOdometerKm] = useState(0);
+  const [odometerKm, setOdometerKm] = useState(() => {
+    try {
+      const saved = localStorage.getItem(ODOMETER_STORAGE_KEY);
+      const parsed = saved !== null ? parseFloat(saved) : 0;
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    } catch {
+      return 0;
+    }
+  });
   const wsRef = useRef(null);
   const speedRef = useRef(DEFAULT_TELEMETRY.telemetry.speedKmh);
 
@@ -35,7 +45,15 @@ export function useClusterTelemetry(wsUrl = 'ws://localhost:8765') {
       const dtHours = (now - lastTime) / 3600000;
       lastTime = now;
       if (speedRef.current > 0) {
-        setOdometerKm((prev) => prev + speedRef.current * dtHours);
+        setOdometerKm((prev) => {
+          const next = prev + speedRef.current * dtHours;
+          try {
+            localStorage.setItem(ODOMETER_STORAGE_KEY, String(next));
+          } catch {
+            // Ignore storage quota errors
+          }
+          return next;
+        });
       }
     }, 500);
     return () => clearInterval(timer);
