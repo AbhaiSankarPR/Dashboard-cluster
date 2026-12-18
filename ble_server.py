@@ -213,7 +213,7 @@ async def esp32_serial_reader():
 
 
 async def run_ble_server():
-    global MAIN_LOOP
+    global MAIN_LOOP, ble_connected, connected_device_name
     MAIN_LOOP = asyncio.get_running_loop()
 
     server = None
