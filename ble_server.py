@@ -2,6 +2,8 @@ import asyncio
 import json
 import logging
 import os
+import subprocess
+import sys
 from typing import Any
 
 from websockets.asyncio.server import serve
@@ -102,6 +104,8 @@ async def ws_handler(websocket):
 
 
 def read_request(characteristic: BlessGATTCharacteristic, **kwargs) -> bytearray:
+    global ble_connected
+    ble_connected = True
     uuid = characteristic.uuid.lower()
     if uuid == NAVIGATION_CHAR_UUID.lower():
         return bytearray(json.dumps(latest_navigation).encode("utf-8"))
@@ -135,6 +139,28 @@ def write_request(characteristic: BlessGATTCharacteristic, value: Any, **kwargs)
                 asyncio.run_coroutine_threadsafe(broadcast_to_browsers(), MAIN_LOOP)
         except Exception as exc:
             logger.error(f"Failed to parse navigation payload: {exc}")
+
+
+def get_connected_bluez_device():
+    """Return the name of the first connected Bluetooth device via bluetoothctl on Linux."""
+    if sys.platform != "linux":
+        return None
+    try:
+        out = subprocess.check_output(
+            ["bluetoothctl", "devices", "Connected"],
+            text=True,
+            timeout=1,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        if not out:
+            return False, None
+        first_line = out.splitlines()[0]
+        # Format: "Device AA:BB:CC:DD:EE:FF Device Name"
+        parts = first_line.split(" ", 2)
+        name = parts[2].strip() if len(parts) >= 3 and parts[2].strip() else "Connected"
+        return True, name
+    except Exception:
+        return None
 
 
 async def esp32_serial_reader():
@@ -233,6 +259,13 @@ async def run_ble_server():
         serial_task = asyncio.create_task(esp32_serial_reader())
         try:
             while True:
+                bluez_status = await asyncio.to_thread(get_connected_bluez_device)
+                if bluez_status is not None:
+                    is_conn, bluez_name = bluez_status
+                    ble_connected = is_conn
+                    if is_conn and bluez_name:
+                        connected_device_name = bluez_name
+
                 if server is not None:
                     # Periodically push telemetry notifications to subscribed clients (e.g. Flutter app)
                     payload = json.dumps({
